@@ -27,8 +27,11 @@ object IncrementalFetch {
 
     /** The coverage after the server answered a query starting at [serverStart]. */
     fun coverageAfter(since: Instant, serverStart: Instant, coveredSince: Instant?): Instant? = when {
-        // The whole range came from the server: it is now covered.
-        serverStart == since -> minOf(since, coveredSince ?: since)
+        // The whole range came from the server: it is now covered, and only it. An older
+        // coverage must not be kept: the cache may miss samples between its latest one and
+        // [since] (a 6 h Status read after a night with the app closed), and keeping it would
+        // make the next wider range trust that hole.
+        serverStart == since -> since
         else -> coveredSince
     }
 }

@@ -38,6 +38,27 @@ class IncrementalFetchTest {
     }
 
     @Test
+    fun `a shorter range read whole after a pause does not extend the old coverage`() {
+        // Yesterday at 16:00: History 24 h read whole, then the app stayed closed all night.
+        val yesterday = Instant.parse("2026-12-16T15:00:00Z")
+        val yesterdaySince = yesterday.minus(Duration.ofDays(1))
+        val dayCoverage = coverageAfter(yesterdaySince, yesterdaySince, coveredSince = null)
+
+        // This morning at 11:00: Status reads the last 6 h, from 05:00. Nothing of it is
+        // cached, so it is read whole; the coverage must start at 05:00, not yesterday.
+        val morning = Instant.parse("2026-12-17T10:00:00Z")
+        val sixHoursAgo = morning.minus(Duration.ofHours(6))
+        assertEquals(sixHoursAgo, serverStart(sixHoursAgo, dayCoverage, latestCached = null))
+        val afterStatus = coverageAfter(sixHoursAgo, sixHoursAgo, dayCoverage)
+        assertEquals(sixHoursAgo, afterStatus)
+
+        // Then History 24 h: the cache holds yesterday until 16:00 and today from 05:00, with
+        // the night missing in between, so the whole range must come from the server.
+        val dayAgo = morning.minus(Duration.ofDays(1))
+        assertEquals(dayAgo, serverStart(dayAgo, afterStatus, latestCached = morning))
+    }
+
+    @Test
     fun `the overlap never starts before the range`() {
         val justAfter = dayAgo.plus(Duration.ofMinutes(5))
         assertEquals(dayAgo, serverStart(dayAgo, coveredSince = weekAgo, latestCached = justAfter))
